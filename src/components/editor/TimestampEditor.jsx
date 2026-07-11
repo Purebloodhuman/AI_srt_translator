@@ -5,17 +5,27 @@ import { Clock } from 'lucide-react';
 
 const PRESETS = [-5, -1, -0.5, 0.5, 1, 5];
 
-export default function TimestampEditor({ subtitle, onClose }) {
+export default function TimestampEditor({ subtitle, englishSubtitleId, onClose }) {
   const { dispatch } = useApp();
   const [customOffset, setCustomOffset] = useState('');
 
   const applyOffset = (seconds) => {
     const ms = Math.round(seconds * 1000);
     const shifted = shiftTimestamp(subtitle, ms);
+    // Update the translated subtitle timestamp
     dispatch({
       type: 'UPDATE_TRANSLATED_SUBTITLE',
       payload: {
         id: subtitle.id,
+        changes: { startTime: shifted.startTime, endTime: shifted.endTime },
+      },
+    });
+    // Also sync the original subtitle timestamp so seek-on-click stays accurate
+    const origId = englishSubtitleId ?? subtitle.id;
+    dispatch({
+      type: 'UPDATE_ORIGINAL_SUBTITLE',
+      payload: {
+        id: origId,
         changes: { startTime: shifted.startTime, endTime: shifted.endTime },
       },
     });

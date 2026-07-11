@@ -5,7 +5,7 @@
  */
 export function serializeSRT(subtitles) {
   return subtitles
-    .map((s) => `${s.id}\n${s.startTime} --> ${s.endTime}\n${s.text}`)
+    .map((s, idx) => `${idx + 1}\n${s.startTime} --> ${s.endTime}\n${s.text}`)
     .join('\n\n') + '\n';
 }
 

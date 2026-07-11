@@ -95,7 +95,7 @@ export default function ApiKeyInput() {
         <div className="mt-2 space-y-2">
           {additionalKeys.map((key, idx) => (
             <MaskedKeyInput
-              key={idx}
+              key={`extra-key-${idx}`}
               id={`api-key-extra-${idx}`}
               value={key}
               placeholder={`AIza… (key ${idx + 2})`}

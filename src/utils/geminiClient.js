@@ -97,6 +97,7 @@ Rules:
 - Preserve character names and proper nouns exactly as given
 - Keep translations concise to fit subtitle timing
 - Each subtitle may contain multiple display lines joined by [NL] — preserve [NL] at the same positions in your translation
+- CRITICAL: Sentences are often split across multiple subtitles. You MUST translate each subtitle snippet exactly as it corresponds to its specific ID. DO NOT combine translations for multiple IDs into a single ID. If an English sentence is split across ID 11 and 12, translate the first half in ID 11 and the second half in ID 12. DO NOT shift translations to different IDs.
 - You MUST return a valid JSON object and nothing else.
 - The JSON object MUST start with { and end with }.
 - Keys are the subtitle numbers as strings (e.g. "1", "2", "3").
@@ -154,13 +155,6 @@ function parseJsonResponse(raw) {
   try {
     const result = JSON.parse(text);
     if (result && typeof result === 'object') {
-      if (Array.isArray(result)) {
-        // Fix the Array shift bug: arrays are 0-indexed, but our prompt is 1-indexed.
-        // If we don't convert, `json["1"]` grabs the 2nd element.
-        const obj = {};
-        result.forEach((val, i) => { obj[String(i + 1)] = val; });
-        return obj;
-      }
       return result;
     }
   } catch { /* ignore */ }
@@ -171,11 +165,6 @@ function parseJsonResponse(raw) {
     try {
       const result = JSON.parse(blockMatch[0]);
       if (result && typeof result === 'object') {
-        if (Array.isArray(result)) {
-          const obj = {};
-          result.forEach((val, i) => { obj[String(i + 1)] = val; });
-          return obj;
-        }
         return result;
       }
     } catch { /* ignore */ }
@@ -248,11 +237,37 @@ async function callGemini(batch, apiKey, modelName, rateLimiter, contextLines = 
   // Initial call (RPM slot already acquired by translateBatchWithRetry)
   const json = await geminiCall(items, apiKey, modelName, contextLines);
 
-  // Collect translations by matching actual SRT id — null means missing
-  const translations = batch.map((s) => {
-    const val = json[String(s.id)];
-    return val ? decodeNL(val.trim()) : null;
-  });
+  let translations = [];
+
+  // Auto-correct shifted keys:
+  if (Array.isArray(json)) {
+    // Model returned a plain JSON array instead of an object mapping. Map 1-to-1.
+    translations = batch.map((s, i) => {
+      const val = json[i];
+      return val ? decodeNL(String(val).trim()) : null;
+    });
+  } else {
+    // Model returned an object. Check if it completely missed the expected keys.
+    const expectedKeys = items.map(it => String(it.id));
+    const actualKeys = Object.keys(json);
+    const hasAnyExpectedKey = expectedKeys.some(k => json[k] !== undefined);
+
+    if (!hasAnyExpectedKey && actualKeys.length === expectedKeys.length && actualKeys.length > 0) {
+      // The model completely ignored our IDs (e.g. gave us 1, 2, 3 instead of 8, 9, 10).
+      // Since the length exactly matches, we safely map them in numerical order.
+      const sortedKeys = actualKeys.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+      translations = batch.map((s, i) => {
+        const val = json[sortedKeys[i]];
+        return val ? decodeNL(String(val).trim()) : null;
+      });
+    } else {
+      // Normal matching by ID
+      translations = batch.map((s) => {
+        const val = json[String(s.id)];
+        return val ? decodeNL(String(val).trim()) : null;
+      });
+    }
+  }
 
   // #8 — Find any entries the model skipped
   const missingItems = [];

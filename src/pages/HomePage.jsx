@@ -3,7 +3,7 @@ import ApiKeyInput from '../components/home/ApiKeyInput';
 import ModeSelector from '../components/home/ModeSelector';
 import QuickOptions from '../components/home/QuickOptions';
 import AdvancedOptions from '../components/home/AdvancedOptions';
-import MobileNav from '../components/layout/MobileNav';
+import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { useTranslation } from '../hooks/useTranslation';
 import { Sparkles, Languages } from 'lucide-react';
@@ -26,7 +26,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="gradient-bg min-h-screen pb-24 md:pb-0">
+    <div className="gradient-bg min-h-screen">
       {/* Header */}
       <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)]/60 backdrop-blur-xl sticky top-0 z-20">
         <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
@@ -40,12 +40,12 @@ export default function HomePage() {
             <p className="text-xs text-[var(--color-text-muted)]">English → Myanmar</p>
           </div>
           {state.translationStatus === 'done' && (
-            <a
-              href="/editor"
+            <Link
+              to="/editor"
               className="ml-auto text-xs font-medium text-[var(--color-violet-light)] hover:underline"
             >
               View last translation →
-            </a>
+            </Link>
           )}
         </div>
       </header>
@@ -105,8 +105,6 @@ export default function HomePage() {
           )}
         </div>
       </main>
-
-      <MobileNav />
     </div>
   );
 }

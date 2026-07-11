@@ -54,8 +54,11 @@ export function cleanText(text, options) {
  * Returns new array with cleaned text (original subtitles unmodified).
  */
 export function cleanSubtitles(subtitles, options) {
-  return subtitles.map((s) => ({
-    ...s,
-    text: cleanText(s.text, options),
-  })).filter((s) => s.text.trim().length > 0);
+  return subtitles.map((s) => {
+    const cleaned = cleanText(s.text, options);
+    return {
+      ...s,
+      text: cleaned.length === 0 ? ' ' : cleaned,
+    };
+  });
 }

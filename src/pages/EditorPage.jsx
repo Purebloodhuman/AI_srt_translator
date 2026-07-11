@@ -1,11 +1,13 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { Virtuoso } from 'react-virtuoso';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import SubtitleRow from '../components/editor/SubtitleRow';
 import EditorToolbar from '../components/editor/EditorToolbar';
-import MobileNav from '../components/layout/MobileNav';
-import { Download, AlertTriangle } from 'lucide-react';
-import { serializeSRT, downloadSRT } from '../utils/srtSerializer';
+import VideoPreview from '../components/editor/VideoPreview';
+import DraggableSplitter from '../components/editor/DraggableSplitter';
+import { AlertTriangle } from 'lucide-react';
+import { timeToMs } from '../utils/srtParser';
 import toast from 'react-hot-toast';
 
 export default function EditorPage() {
@@ -14,15 +16,72 @@ export default function EditorPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [replaceQuery, setReplaceQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
+  
+  // Video Preview State
+  const [showPreview, setShowPreview] = useState(false);
+  const [splitRatio, setSplitRatio] = useState(40);
+  const [seekTime, setSeekTime] = useState(null);
+  const [activeSubtitleIndex, setActiveSubtitleIndex] = useState(-1);
+  const [isMobileExpanded, setIsMobileExpanded] = useState(false);
+  const [isMd, setIsMd] = useState(() => window.innerWidth >= 768);
+  const virtuosoRef = useRef(null);
+  const lastUserScrollTime = useRef(0);
+
+  // Track breakpoint changes
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 768px)');
+    const handler = (e) => setIsMd(e.matches);
+    mql.addEventListener('change', handler);
+    return () => mql.removeEventListener('change', handler);
+  }, []);
+
+  const handleUserScroll = () => {
+    lastUserScrollTime.current = Date.now();
+  };
+
+  // Map unfiltered active index to index in the currently filtered list
+  const activeFilteredIndex = useMemo(() => {
+    if (activeSubtitleIndex < 0) return -1;
+    const activeSub = translatedSubtitles[activeSubtitleIndex];
+    if (!activeSub) return -1;
+    return filtered.findIndex((s) => s.id === activeSub.id);
+  }, [activeSubtitleIndex, filtered, translatedSubtitles]);
+
+  useEffect(() => {
+    if (activeFilteredIndex >= 0 && virtuosoRef.current && showPreview) {
+      if (Date.now() - lastUserScrollTime.current < 3000) return; // Pause for 3s after manual scroll
+      
+      virtuosoRef.current.scrollToIndex({
+        index: activeFilteredIndex,
+        align: 'center',
+        behavior: 'smooth'
+      });
+    }
+  }, [activeFilteredIndex, showPreview]);
 
   const { originalSubtitles, translatedSubtitles, fileName } = state;
+
+  // Map subtitle ID to its 1-indexed position in the unfiltered list
+  const subtitleIndices = useMemo(() => {
+    const map = new Map();
+    translatedSubtitles.forEach((s, idx) => map.set(s.id, idx + 1));
+    return map;
+  }, [translatedSubtitles]);
+
+  // Map filtered MM to EN by id
+  const enById = useMemo(() => {
+    const map = {};
+    originalSubtitles.forEach((s) => { map[s.id] = s; });
+    return map;
+  }, [originalSubtitles]);
 
   // Filter subtitles by search
   const filtered = useMemo(() => {
     if (!searchQuery.trim()) return translatedSubtitles;
     
-    return translatedSubtitles.filter((s, i) => {
-      const en = originalSubtitles[i]?.text || '';
+    return translatedSubtitles.filter((s) => {
+      // Use enById lookup by ID (not array index) to correctly match the English counterpart
+      const en = enById[s.id]?.text || '';
       if (caseSensitive) {
         return s.text.includes(searchQuery) || en.includes(searchQuery);
       } else {
@@ -30,7 +89,7 @@ export default function EditorPage() {
         return s.text.toLowerCase().includes(q) || en.toLowerCase().includes(q);
       }
     });
-  }, [translatedSubtitles, originalSubtitles, searchQuery, caseSensitive]);
+  }, [translatedSubtitles, enById, searchQuery, caseSensitive]);
 
   const handleReplaceAll = () => {
     if (!searchQuery) return;
@@ -71,13 +130,6 @@ export default function EditorPage() {
     }
   };
 
-  // Map filtered MM to EN by id
-  const enById = useMemo(() => {
-    const map = {};
-    originalSubtitles.forEach((s) => { map[s.id] = s; });
-    return map;
-  }, [originalSubtitles]);
-
   if (!translatedSubtitles.length) {
     return (
       <div className="gradient-bg min-h-screen flex items-center justify-center px-4">
@@ -102,7 +154,7 @@ export default function EditorPage() {
   }
 
   return (
-    <div className="gradient-bg min-h-screen pb-24 md:pb-0">
+    <div className="gradient-bg h-[100dvh] flex flex-col overflow-hidden">
       <EditorToolbar 
         searchQuery={searchQuery} 
         onSearch={setSearchQuery} 
@@ -111,11 +163,39 @@ export default function EditorPage() {
         caseSensitive={caseSensitive}
         onCaseSensitiveChange={setCaseSensitive}
         onReplaceAll={handleReplaceAll}
+        showPreview={showPreview}
+        setShowPreview={setShowPreview}
       />
 
-      <main className="max-w-5xl mx-auto px-4 py-6">
-        {/* Header info */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div className={`flex-1 flex flex-col md:flex-row min-h-0 w-full relative ${!showPreview ? 'overflow-y-auto' : ''}`}>
+        
+        {/* Video Preview Panel */}
+        {showPreview && (
+          <>
+            <div 
+              className={`${isMobileExpanded ? 'h-[50vh]' : 'h-[30vh]'} md:h-full shrink-0 transition-all duration-300 ease-in-out md:p-4 z-10 bg-black/30 md:bg-transparent`}
+              style={{ width: isMd ? `${splitRatio}%` : '100%' }}
+            >
+              <VideoPreview 
+                subtitles={translatedSubtitles}
+                onTimeUpdate={(time, idx) => setActiveSubtitleIndex(idx)}
+                seekTime={seekTime}
+                isMobileExpanded={isMobileExpanded}
+                onToggleMobileExpand={() => setIsMobileExpanded(!isMobileExpanded)}
+              />
+            </div>
+            <DraggableSplitter splitRatio={splitRatio} setSplitRatio={setSplitRatio} />
+          </>
+        )}
+
+        {/* Editor Main Panel */}
+        <main 
+          className={`flex-1 flex flex-col min-h-0 w-full mx-auto ${showPreview ? '' : 'max-w-5xl'}`}
+          onWheelCapture={handleUserScroll}
+          onTouchMoveCapture={handleUserScroll}
+          onKeyDownCapture={handleUserScroll}
+        >
+        <div className="shrink-0 px-4 pt-4 pb-2 md:py-6 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-bold text-[var(--color-text)]">
               {fileName || 'Subtitle Editor'}
@@ -125,21 +205,6 @@ export default function EditorPage() {
               {searchQuery && ` matching "${searchQuery}"`}
             </p>
           </div>
-          {/* Quick download button visible on mobile too */}
-          <button
-            id="quick-download-mm"
-            onClick={() => {
-              const base = fileName.replace(/\.srt$/i, '');
-              downloadSRT(serializeSRT(translatedSubtitles), `${base}_myanmar.srt`);
-              toast.success('Downloaded!');
-            }}
-            className="btn-primary flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm md:hidden"
-          >
-            <span className="flex items-center gap-2">
-              <Download size={14} />
-              Download MM
-            </span>
-          </button>
         </div>
 
         {/* Subtitle list */}
@@ -149,20 +214,46 @@ export default function EditorPage() {
             <p className="text-sm text-[var(--color-text-dim)]">Try a different search term</p>
           </div>
         ) : (
-          <div className="space-y-3">
-            {filtered.map((mmSub, i) => (
-              <SubtitleRow
-                key={mmSub.id}
-                englishSub={enById[mmSub.id]}
-                myanmarSub={mmSub}
-                index={i}
-              />
-            ))}
+          <div className="flex-1 min-h-0 w-full relative">
+            <Virtuoso
+              ref={virtuosoRef}
+              useWindowScroll={false}
+              data={filtered}
+              computeItemKey={(index, item) => item.id}
+              className="h-full"
+              itemContent={(index, mmSub) => {
+              const activeSub = translatedSubtitles[activeSubtitleIndex];
+              const isActive = activeSub && activeSub.id === mmSub.id;
+              return (
+                <div 
+                  className={`pb-3 px-4 cursor-pointer transition-all duration-300 rounded-2xl ${
+                    showPreview 
+                      ? isActive 
+                        ? 'ring-2 ring-[var(--color-violet)] shadow-[0_0_20px_rgba(124,58,237,0.3)] bg-[var(--color-surface-2)]/30 scale-[1.01] z-10 relative opacity-100' 
+                        : 'opacity-50 hover:opacity-80 scale-100'
+                      : ''
+                  }`}
+                  onClick={() => {
+                    if (showPreview) {
+                      // Use mmSub (translated) startTime so seeking works correctly after timestamp shifts
+                      setSeekTime(timeToMs(mmSub.startTime) / 1000);
+                    }
+                  }}
+                >
+                <SubtitleRow
+                  englishSub={enById[mmSub.id]}
+                  myanmarSub={mmSub}
+                  blockNumber={subtitleIndices.get(mmSub.id) || (index + 1)}
+                  index={index}
+                />
+                </div>
+              );
+            }}
+          />
           </div>
         )}
       </main>
-
-      <MobileNav />
+      </div>
     </div>
   );
 }

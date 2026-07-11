@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useEffect, useReducer, useRef } from 'react';
 import { QUICK_MODE_MODEL } from '../config/models';
+import { timeToMs, msToTime } from '../utils/srtParser';
 
 const STORAGE_KEY = 'srt_translator_state_v1';
 
@@ -25,7 +26,6 @@ const defaultState = {
     removeBrackets: false,
     removeItalicTags: false,
   },
-  optimalBatchSize: null,   // Calculated after file upload
   originalSubtitles: [],
   translatedSubtitles: [],
   translationStatus: 'idle', // idle | translating | done | error
@@ -75,18 +75,13 @@ function reducer(state, action) {
     case 'SET_ADVANCED_OPTIONS':
       return { ...state, advancedOptions: { ...state.advancedOptions, ...action.payload } };
     case 'SET_ORIGINAL_SUBTITLES': {
-      // Calculate optimal batch size based on average subtitle length
       const subs = action.payload.subtitles;
-      const totalChars = subs.reduce((sum, s) => sum + s.text.length, 0);
-      const avgLen = subs.length > 0 ? totalChars / subs.length : 30;
-      const optimal = Math.max(10, Math.min(200, Math.floor(3000 / avgLen)));
       return {
         ...state,
         originalSubtitles: subs,
         fileName: action.payload.fileName,
         translatedSubtitles: [],
         translationStatus: 'idle',
-        optimalBatchSize: optimal,
       };
     }
     case 'SET_TRANSLATION_STATUS':
@@ -95,6 +90,12 @@ function reducer(state, action) {
       return { ...state, translationProgress: action.payload };
     case 'SET_TRANSLATED_SUBTITLES':
       return { ...state, translatedSubtitles: action.payload, translationStatus: 'done' };
+    case 'UPDATE_ORIGINAL_SUBTITLE': {
+      const updated = state.originalSubtitles.map((s) =>
+        s.id === action.payload.id ? { ...s, ...action.payload.changes } : s
+      );
+      return { ...state, originalSubtitles: updated };
+    }
     case 'UPDATE_TRANSLATED_SUBTITLE': {
       const updated = state.translatedSubtitles.map((s) =>
         s.id === action.payload.id ? { ...s, ...action.payload.changes } : s
@@ -109,6 +110,88 @@ function reducer(state, action) {
         return changes ? { ...s, ...changes } : s;
       });
       return { ...state, translatedSubtitles: updated };
+    }
+    case 'BATCH_UPDATE_ORIGINAL_SUBTITLES': {
+      const updatesMap = new Map();
+      action.payload.forEach((u) => updatesMap.set(u.id, u.changes));
+      const updated = state.originalSubtitles.map((s) => {
+        const changes = updatesMap.get(s.id);
+        return changes ? { ...s, ...changes } : s;
+      });
+      return { ...state, originalSubtitles: updated };
+    }
+    case 'ADD_SUBTITLE_ABOVE': {
+      const idToFind = action.payload;
+      const origIndex = state.originalSubtitles.findIndex(s => s.id === idToFind);
+      const transIndex = state.translatedSubtitles.findIndex(s => s.id === idToFind);
+      
+      if (origIndex === -1 || transIndex === -1) return state;
+
+      const currentOrig = state.originalSubtitles[origIndex];
+      const endMs = timeToMs(currentOrig.startTime);
+      const startMs = Math.max(0, endMs - 2000);
+      
+      const uniqueId = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const newSub = {
+        id: uniqueId,
+        startTime: msToTime(startMs),
+        endTime: msToTime(endMs),
+        text: ''
+      };
+
+      const newOrigList = [...state.originalSubtitles];
+      newOrigList.splice(origIndex, 0, { ...newSub });
+      
+      const newTransList = [...state.translatedSubtitles];
+      newTransList.splice(transIndex, 0, { ...newSub });
+
+      return {
+        ...state,
+        originalSubtitles: newOrigList,
+        translatedSubtitles: newTransList
+      };
+    }
+    case 'ADD_SUBTITLE_BELOW': {
+      const idToFind = action.payload;
+      const origIndex = state.originalSubtitles.findIndex(s => s.id === idToFind);
+      const transIndex = state.translatedSubtitles.findIndex(s => s.id === idToFind);
+      
+      if (origIndex === -1 || transIndex === -1) return state;
+
+      const currentOrig = state.originalSubtitles[origIndex];
+      const startMs = timeToMs(currentOrig.endTime);
+      const endMs = startMs + 2000;
+      
+      const uniqueId = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const newSub = {
+        id: uniqueId,
+        startTime: msToTime(startMs),
+        endTime: msToTime(endMs),
+        text: ''
+      };
+
+      const newOrigList = [...state.originalSubtitles];
+      newOrigList.splice(origIndex + 1, 0, { ...newSub });
+      
+      const newTransList = [...state.translatedSubtitles];
+      newTransList.splice(transIndex + 1, 0, { ...newSub });
+
+      return {
+        ...state,
+        originalSubtitles: newOrigList,
+        translatedSubtitles: newTransList
+      };
+    }
+    case 'DELETE_SUBTITLE': {
+      const idToDelete = action.payload;
+      const newOrigList = state.originalSubtitles.filter(s => s.id !== idToDelete);
+      const newTransList = state.translatedSubtitles.filter(s => s.id !== idToDelete);
+      
+      return {
+        ...state,
+        originalSubtitles: newOrigList,
+        translatedSubtitles: newTransList
+      };
     }
     case 'SET_ERROR':
       return { ...state, translationStatus: 'error', errorMessage: action.payload };

@@ -12,8 +12,8 @@ export function parseSRT(srtString) {
     const lines = block.trim().split('\n');
     if (lines.length < 2) continue;
 
-    const id = parseInt(lines[0].trim(), 10);
-    if (isNaN(id)) continue;
+    const srtIndex = parseInt(lines[0].trim(), 10);
+    if (isNaN(srtIndex)) continue;
 
     const timecodeMatch = lines[1].match(
       /(\d{2}:\d{2}:\d{2}[,.:]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.:]\d{3})/
@@ -24,7 +24,7 @@ export function parseSRT(srtString) {
     const endTime = timecodeMatch[2].replace('.', ',');
     const text = lines.slice(2).join('\n').trim();
 
-    subtitles.push({ id, startTime, endTime, text });
+    subtitles.push({ id: subtitles.length + 1, startTime, endTime, text });
   }
 
   return subtitles;

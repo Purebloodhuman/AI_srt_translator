@@ -12,7 +12,7 @@ export function useTranslation() {
   const cancelTokenRef = useRef({ cancelled: false });
 
   const startTranslation = useCallback(async () => {
-    const { apiKey, additionalApiKeys, mode, quickOptions, advancedOptions, originalSubtitles, optimalBatchSize } = state;
+    const { apiKey, additionalApiKeys, mode, quickOptions, advancedOptions, originalSubtitles } = state;
 
     if (!apiKey || !originalSubtitles.length) return;
 
@@ -27,8 +27,9 @@ export function useTranslation() {
 
     // Determine settings based on mode
     const isQuick = mode === 'quick';
-    // Quick mode: use the calculated optimal batch size, fallback to 40
-    const batchSize = isQuick ? (optimalBatchSize ?? 40) : advancedOptions.batchSize;
+    // The maxBatchChars constraint will do the heavy lifting for batching.
+    // We set a high fallback line limit (200) to prevent context windows from getting too massive.
+    const batchSize = 200;
     const rpm = isQuick ? 15 : advancedOptions.rpm;
     const concurrency = isQuick ? 5 : advancedOptions.concurrency;
     const modelName = isQuick ? QUICK_MODE_MODEL : advancedOptions.model;
@@ -77,7 +78,12 @@ export function useTranslation() {
         });
       }
     } catch (err) {
-      dispatch({ type: 'SET_ERROR', payload: err.message || 'Translation failed.' });
+      // Only report an error if the translation wasn't intentionally cancelled.
+      // Cancellation throws 'Cancelled' from translateBatchWithRetry — we must
+      // not overwrite the 'idle' status that cancelTranslation already set.
+      if (!cancelTokenRef.current.cancelled) {
+        dispatch({ type: 'SET_ERROR', payload: err.message || 'Translation failed.' });
+      }
     }
   }, [state, dispatch, navigate]);
 

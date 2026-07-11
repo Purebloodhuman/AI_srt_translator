@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { GEMINI_MODELS } from '../../config/models';
 import { Layers, Gauge, Cpu, Activity, Database, Music2, Brackets, Italic } from 'lucide-react';
@@ -10,6 +11,21 @@ const toggles = [
 ];
 
 function NumberInput({ label, id, icon: Icon, value, onChange, min, max, step = 1, badge }) {
+  const [localVal, setLocalVal] = useState(value);
+
+  // Sync with external value changes (e.g. from state resets)
+  useEffect(() => {
+    setLocalVal(value);
+  }, [value]);
+
+  const handleBlur = () => {
+    let num = Number(localVal);
+    if (isNaN(num)) num = min;
+    const clamped = Math.max(min, Math.min(max, num));
+    setLocalVal(clamped);
+    onChange(clamped);
+  };
+
   return (
     <div>
       <label htmlFor={id} className="flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-muted)] mb-2">
@@ -24,8 +40,9 @@ function NumberInput({ label, id, icon: Icon, value, onChange, min, max, step = 
       <input
         id={id}
         type="number"
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        value={localVal}
+        onChange={(e) => setLocalVal(e.target.value)}
+        onBlur={handleBlur}
         min={min}
         max={max}
         step={step}
@@ -37,7 +54,7 @@ function NumberInput({ label, id, icon: Icon, value, onChange, min, max, step = 
 
 export default function AdvancedOptions() {
   const { state, dispatch } = useApp();
-  const { advancedOptions, optimalBatchSize } = state;
+  const { advancedOptions } = state;
 
   const update = (key, value) => {
     dispatch({ type: 'SET_ADVANCED_OPTIONS', payload: { [key]: value } });
@@ -51,21 +68,21 @@ export default function AdvancedOptions() {
 
       <div className="grid grid-cols-2 gap-3">
         <NumberInput
-          label="Lines per batch"
-          id="adv-batch-size"
+          label="Chars per batch"
+          id="adv-batch-chars"
           icon={Layers}
-          value={advancedOptions.batchSize}
-          onChange={(v) => update('batchSize', Math.max(1, Math.min(200, v)))}
-          min={1}
-          max={200}
-          badge={optimalBatchSize ? `Optimal: ~${optimalBatchSize}` : null}
+          value={advancedOptions.maxBatchChars}
+          onChange={(v) => update('maxBatchChars', v)}
+          min={500}
+          max={10000}
+          step={100}
         />
         <NumberInput
           label="Concurrency"
           id="adv-concurrency"
           icon={Activity}
           value={advancedOptions.concurrency}
-          onChange={(v) => update('concurrency', Math.max(1, Math.min(20, v)))}
+          onChange={(v) => update('concurrency', v)}
           min={1}
           max={20}
         />
@@ -74,7 +91,7 @@ export default function AdvancedOptions() {
           id="adv-rpm"
           icon={Gauge}
           value={advancedOptions.rpm}
-          onChange={(v) => update('rpm', Math.max(1, Math.min(120, v)))}
+          onChange={(v) => update('rpm', v)}
           min={1}
           max={120}
         />

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Download, Search, X, ChevronsUpDown, Home, Replace } from 'lucide-react';
+import { Download, Search, X, ChevronsUpDown, Home, Replace, Film, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { serializeSRT, downloadSRT } from '../../utils/srtSerializer';
 import { shiftTimestamp } from '../../utils/srtParser';
@@ -17,17 +17,20 @@ export default function EditorToolbar({
   searchQuery, onSearch,
   replaceQuery, onReplaceChange,
   caseSensitive, onCaseSensitiveChange,
-  onReplaceAll 
+  onReplaceAll,
+  showPreview, setShowPreview
 }) {
   const { state, dispatch } = useApp();
   const [showPanel, setShowPanel] = useState(false);
   const [showReplacePanel, setShowReplacePanel] = useState(false);
+  const [showDownloadMenu, setShowDownloadMenu] = useState(false);
   const [shiftMode, setShiftMode] = useState('all');   // 'all' | 'from' | 'range'
   const [offset, setOffset]       = useState('');
   const [fromBlock, setFromBlock] = useState('');
   const [toBlock, setToBlock]     = useState('');
   const panelRef = useRef(null);
   const replacePanelRef = useRef(null);
+  const downloadMenuRef = useRef(null);
 
   // Close panels when clicking outside
   useEffect(() => {
@@ -38,10 +41,13 @@ export default function EditorToolbar({
       if (showReplacePanel && replacePanelRef.current && !replacePanelRef.current.contains(e.target)) {
         setShowReplacePanel(false);
       }
+      if (showDownloadMenu && downloadMenuRef.current && !downloadMenuRef.current.contains(e.target)) {
+        setShowDownloadMenu(false);
+      }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [showPanel, showReplacePanel]);
+  }, [showPanel, showReplacePanel, showDownloadMenu]);
 
   const totalSubtitles = state.translatedSubtitles.length;
 
@@ -59,33 +65,37 @@ export default function EditorToolbar({
 
     if (shiftMode === 'from') {
       const f = parseInt(fromBlock, 10);
-      if (isNaN(f) || f < 1) { toast.error('Enter a valid starting block number.'); return; }
-      // Find the index of the subtitle with this id (blocks may not be 0-indexed)
-      const startIdx = subs.findIndex((s) => s.id >= f);
-      if (startIdx === -1) { toast.error(`No subtitle found at or after block ${f}.`); return; }
-      from = startIdx;
+      if (isNaN(f) || f < 1 || f > subs.length) { toast.error('Enter a valid starting block number.'); return; }
+      from = f - 1;
     }
 
     if (shiftMode === 'range') {
       const f = parseInt(fromBlock, 10);
       const t = parseInt(toBlock, 10);
-      if (isNaN(f) || f < 1) { toast.error('Enter a valid "From" block number.'); return; }
+      if (isNaN(f) || f < 1 || f > subs.length) { toast.error('Enter a valid "From" block number.'); return; }
       if (isNaN(t) || t < f) { toast.error('"To" block must be ≥ "From" block.'); return; }
-      const startIdx = subs.findIndex((s) => s.id >= f);
-      const endIdx   = subs.findLastIndex((s) => s.id <= t);
-      if (startIdx === -1) { toast.error(`No subtitle found from block ${f}.`); return; }
-      from = startIdx;
-      to   = endIdx === -1 ? subs.length - 1 : endIdx;
+      from = f - 1;
+      to   = Math.min(subs.length - 1, t - 1);
     }
 
     const affected = subs.slice(from, to + 1);
-    affected.forEach((s) => {
+
+    // Batch update translated subtitles (single dispatch instead of N dispatches)
+    const translatedUpdates = affected.map((s) => {
       const shifted = shiftTimestamp(s, ms);
-      dispatch({
-        type: 'UPDATE_TRANSLATED_SUBTITLE',
-        payload: { id: s.id, changes: { startTime: shifted.startTime, endTime: shifted.endTime } },
-      });
+      return { id: s.id, changes: { startTime: shifted.startTime, endTime: shifted.endTime } };
     });
+    dispatch({ type: 'BATCH_UPDATE_TRANSLATED_SUBTITLES', payload: translatedUpdates });
+
+    // Also sync original subtitles so they stay aligned with the translation
+    const origSubs = state.originalSubtitles.slice(from, to + 1);
+    const originalUpdates = origSubs.map((s) => {
+      const shifted = shiftTimestamp(s, ms);
+      return { id: s.id, changes: { startTime: shifted.startTime, endTime: shifted.endTime } };
+    });
+    if (originalUpdates.length > 0) {
+      dispatch({ type: 'BATCH_UPDATE_ORIGINAL_SUBTITLES', payload: originalUpdates });
+    }
 
     const sign = val > 0 ? '+' : '';
     const rangeLabel =
@@ -113,8 +123,8 @@ export default function EditorToolbar({
   };
 
   return (
-    <div className="sticky top-0 z-30 glass-card border-b border-[var(--color-border)] px-4 py-3">
-      <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-3">
+    <div className="relative shrink-0 z-30 glass-card border-b border-[var(--color-border)] px-2 py-1.5">
+      <div className="max-w-5xl mx-auto flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
 
         {/* Back link */}
         <Link
@@ -127,15 +137,15 @@ export default function EditorToolbar({
         </Link>
 
         {/* Search */}
-        <div className="relative flex-1 min-w-[140px] max-w-xs">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-dim)]" />
+        <div className="relative flex-shrink-0 w-[110px] sm:w-[140px] md:flex-1 md:max-w-xs">
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-dim)]" />
           <input
             id="editor-search"
             type="text"
             value={searchQuery}
             onChange={(e) => onSearch(e.target.value)}
             placeholder="Search subtitles..."
-            className="input-base w-full rounded-xl pl-8 pr-8 py-2 text-sm"
+            className="input-base w-full rounded-xl pl-7 pr-7 py-1.5 text-xs sm:text-sm"
           />
           {searchQuery && (
             <button onClick={() => onSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-dim)] hover:text-[var(--color-text)]">
@@ -144,22 +154,33 @@ export default function EditorToolbar({
           )}
         </div>
 
+        {/* Video Preview toggle */}
+        <button
+          id="preview-toggle"
+          onClick={() => setShowPreview(!showPreview)}
+          className={`btn-ghost flex-shrink-0 flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs sm:text-sm ${showPreview ? 'border-[var(--color-violet)] text-[var(--color-violet-light)]' : ''}`}
+        >
+          <Film size={14} />
+          <span className="hidden sm:inline">Preview</span>
+        </button>
+
         {/* Find & Replace panel */}
-        <div className="relative" ref={replacePanelRef}>
+        <div className="flex-shrink-0" ref={replacePanelRef}>
           <button
             id="replace-toggle"
-            onClick={() => setShowReplacePanel((v) => {
-              setShowReplacePanel(!v);
-              if (!v) setShowPanel(false); // close shift panel if open
-            })}
-            className={`btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm ${showReplacePanel ? 'border-[var(--color-violet)] text-[var(--color-violet-light)]' : ''}`}
+            onClick={() => {
+              const next = !showReplacePanel;
+              setShowReplacePanel(next);
+              if (next) setShowPanel(false); // close shift panel if opening replace
+            }}
+            className={`btn-ghost flex-shrink-0 flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs sm:text-sm ${showReplacePanel ? 'border-[var(--color-violet)] text-[var(--color-violet-light)]' : ''}`}
           >
             <Replace size={14} />
             <span className="hidden sm:inline">Replace</span>
           </button>
 
           {showReplacePanel && (
-            <div className="absolute top-full mt-2 right-0 md:left-0 md:right-auto glass-card rounded-2xl border border-[var(--color-border-light)] z-40 animate-fade-in w-72 overflow-hidden p-4 space-y-3 shadow-xl">
+            <div className="absolute top-full mt-2 right-2 md:right-6 bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border-light)] z-40 animate-fade-in w-72 max-w-[90vw] overflow-hidden p-4 space-y-3 shadow-2xl">
                <div>
                   <div className="flex justify-between items-center mb-1">
                     <label className="block text-xs text-[var(--color-text-muted)]">Find</label>
@@ -204,21 +225,22 @@ export default function EditorToolbar({
         </div>
 
         {/* Timestamp Shift panel */}
-        <div className="relative" ref={panelRef}>
+        <div className="flex-shrink-0" ref={panelRef}>
           <button
             id="shift-toggle"
-            onClick={() => setShowPanel((v) => {
-              setShowPanel(!v);
-              if (!v) setShowReplacePanel(false); // close replace panel if open
-            })}
-            className={`btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm ${showPanel ? 'border-[var(--color-violet)] text-[var(--color-violet-light)]' : ''}`}
+            onClick={() => {
+              const next = !showPanel;
+              setShowPanel(next);
+              if (next) setShowReplacePanel(false); // close replace panel if opening shift
+            }}
+            className={`btn-ghost flex-shrink-0 flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs sm:text-sm ${showPanel ? 'border-[var(--color-violet)] text-[var(--color-violet-light)]' : ''}`}
           >
             <ChevronsUpDown size={14} />
             <span className="hidden sm:inline">Shift Timestamps</span>
           </button>
 
           {showPanel && (
-            <div className="absolute top-full mt-2 right-0 glass-card rounded-2xl border border-[var(--color-border-light)] z-40 animate-fade-in w-72 overflow-hidden">
+            <div className="absolute top-full mt-2 right-2 md:right-6 bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border-light)] z-40 animate-fade-in w-72 max-w-[90vw] overflow-hidden shadow-2xl">
 
               {/* Mode tabs */}
               <div className="flex border-b border-[var(--color-border)]">
@@ -299,7 +321,7 @@ export default function EditorToolbar({
                       onChange={(e) => setOffset(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && applyShift()}
                       placeholder="e.g. -1.5 or +2"
-                      className="input-base flex-1 rounded-lg px-3 py-2 text-sm font-mono"
+                      className="input-base flex-1 min-w-0 rounded-lg px-3 py-2 text-sm font-mono"
                     />
                     <button
                       id="shift-apply-btn"
@@ -332,25 +354,35 @@ export default function EditorToolbar({
         </div>
 
         {/* Download buttons */}
-        <div className="flex items-center gap-2 ml-auto">
-          <button
-            id="download-en-btn"
-            onClick={downloadEN}
-            className="btn-ghost flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm"
-          >
-            <Download size={14} />
-            <span className="hidden sm:inline">EN</span>
-          </button>
-          <button
-            id="download-mm-btn"
-            onClick={downloadMM}
-            className="btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm"
-          >
-            <span className="flex items-center gap-1.5">
+        <div className="flex-shrink-0 ml-auto" ref={downloadMenuRef}>
+          <div className="flex items-center">
+            <button
+              id="download-mm-btn"
+              onClick={downloadMM}
+              className="btn-primary flex items-center gap-1.5 rounded-l-xl rounded-r-none px-3 py-1.5 text-xs sm:text-sm border-r border-black/20"
+            >
               <Download size={14} />
-              Download MM
-            </span>
-          </button>
+              <span className="hidden sm:inline">Download</span> MM
+            </button>
+            <button
+              onClick={() => setShowDownloadMenu(!showDownloadMenu)}
+              className="btn-primary rounded-r-xl rounded-l-none px-1.5 py-1.5 text-xs sm:text-sm flex items-center justify-center"
+            >
+              <ChevronDown size={14} />
+            </button>
+          </div>
+
+          {showDownloadMenu && (
+            <div className="absolute top-full mt-2 right-2 md:right-4 bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border-light)] z-40 animate-fade-in w-48 overflow-hidden shadow-2xl p-1.5">
+              <button
+                onClick={() => { downloadEN(); setShowDownloadMenu(false); }}
+                className="w-full text-left px-3 py-2 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-2)] rounded-xl transition-colors flex items-center gap-2"
+              >
+                <Download size={13} className="text-[var(--color-text-dim)]" />
+                Original (EN)
+              </button>
+            </div>
+          )}
         </div>
 
       </div>

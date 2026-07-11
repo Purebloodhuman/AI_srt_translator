@@ -9,7 +9,7 @@ const modes = [
     icon: Zap,
     color: 'text-amber-400',
     bg: 'bg-amber-400/10',
-    details: ['40 subtitles/batch', '5 concurrent', '15 RPM', 'Flash Lite model'],
+    details: ['~3000 chars/batch', '5 concurrent', '15 RPM', 'Flash Lite model'],
   },
   {
     id: 'advanced',
