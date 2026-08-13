@@ -86,7 +86,7 @@ describe('EditorToolbar', () => {
     const dropdownBtn = downloadMMBtn2.nextElementSibling;
     fireEvent.click(dropdownBtn);
     
-    const downloadENBtn = screen.getByText('Original (EN)');
+    const downloadENBtn = screen.getByText('Original');
     fireEvent.click(downloadENBtn);
     expect(srtSerializer.downloadSRT).toHaveBeenCalledTimes(2);
   });

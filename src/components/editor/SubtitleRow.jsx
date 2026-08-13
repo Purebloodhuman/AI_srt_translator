@@ -5,7 +5,7 @@ import { Clock, Trash2, Plus, ArrowUp, ArrowDown } from 'lucide-react';
 
 
 
-export default function SubtitleRow({ englishSub, myanmarSub, blockNumber, index }) {
+export default function SubtitleRow({ originalSub, translatedSub, blockNumber, index, targetLanguage }) {
   const { dispatch } = useApp();
   const [showTimestamp, setShowTimestamp] = useState(false);
   const textareaRef = useRef(null);
@@ -18,7 +18,7 @@ export default function SubtitleRow({ englishSub, myanmarSub, blockNumber, index
       el.style.height = 'auto';
       el.style.height = el.scrollHeight + 'px';
     }
-  }, [myanmarSub?.text, showTimestamp]);
+  }, [translatedSub?.text, showTimestamp]);
 
   useLayoutEffect(() => {
     const el = enTextareaRef.current;
@@ -26,37 +26,37 @@ export default function SubtitleRow({ englishSub, myanmarSub, blockNumber, index
       el.style.height = 'auto';
       el.style.height = el.scrollHeight + 'px';
     }
-  }, [englishSub?.text, showTimestamp]);
+  }, [originalSub?.text, showTimestamp]);
 
   const updateText = (text) => {
     dispatch({
       type: 'UPDATE_TRANSLATED_SUBTITLE',
-      payload: { id: myanmarSub.id, changes: { text } },
+      payload: { id: translatedSub.id, changes: { text } },
     });
   };
 
-  const updateEnglishText = (text) => {
+  const updateOriginalText = (text) => {
     dispatch({
       type: 'UPDATE_ORIGINAL_SUBTITLE',
-      payload: { id: englishSub.id, changes: { text } },
+      payload: { id: originalSub.id, changes: { text } },
     });
   };
 
   const handleDelete = () => {
     if (confirm('Delete this subtitle?')) {
-      dispatch({ type: 'DELETE_SUBTITLE', payload: myanmarSub.id });
+      dispatch({ type: 'DELETE_SUBTITLE', payload: translatedSub.id });
     }
   };
 
   const handleAddAbove = () => {
-    dispatch({ type: 'ADD_SUBTITLE_ABOVE', payload: myanmarSub.id });
+    dispatch({ type: 'ADD_SUBTITLE_ABOVE', payload: translatedSub.id });
   };
 
   const handleAddBelow = () => {
-    dispatch({ type: 'ADD_SUBTITLE_BELOW', payload: myanmarSub.id });
+    dispatch({ type: 'ADD_SUBTITLE_BELOW', payload: translatedSub.id });
   };
 
-  if (!englishSub || !myanmarSub) return null;  // guard AFTER all hooks
+  if (!originalSub || !translatedSub) return null;  // guard AFTER all hooks
 
   return (
     <div
@@ -71,10 +71,10 @@ export default function SubtitleRow({ englishSub, myanmarSub, blockNumber, index
         <button
           onClick={() => setShowTimestamp((v) => !v)}
           className="flex items-center gap-1.5 text-xs font-mono text-[var(--color-text-dim)] hover:text-[var(--color-violet-light)] transition-colors"
-          id={`ts-toggle-${englishSub.id}`}
+          id={`ts-toggle-${originalSub.id}`}
         >
           <Clock size={12} />
-          {myanmarSub.startTime} → {myanmarSub.endTime}
+          {translatedSub.startTime} → {translatedSub.endTime}
         </button>
         <div className="ml-auto flex items-center gap-2">
           <button 
@@ -106,42 +106,42 @@ export default function SubtitleRow({ englishSub, myanmarSub, blockNumber, index
       {/* Timestamp editor (expandable) */}
       {showTimestamp && (
         <TimestampEditor
-          subtitle={myanmarSub}
-          englishSubtitleId={englishSub?.id}
+          subtitle={translatedSub}
+          englishSubtitleId={originalSub?.id}
           onClose={() => setShowTimestamp(false)}
         />
       )}
 
       {/* Desktop: two-column layout | Mobile: stacked */}
       <div className="mt-3 flex flex-col md:flex-row gap-3">
-        {/* English (editable) */}
+        {/* Original (editable) */}
         <div className="flex-1 p-3 rounded-xl bg-[var(--color-surface-2)] border border-[var(--color-border)] focus-within:border-[var(--color-violet)] focus-within:shadow-[0_0_0_2px_rgba(124,58,237,0.12)] transition-all">
           <p className="text-xs font-semibold text-[var(--color-text-dim)] mb-2 uppercase tracking-wide">
-            English
+            Original
           </p>
           <textarea
             ref={enTextareaRef}
-            value={englishSub.text}
-            onChange={(e) => updateEnglishText(e.target.value)}
+            value={originalSub.text}
+            onChange={(e) => updateOriginalText(e.target.value)}
             className="w-full bg-transparent text-sm text-[var(--color-text)] leading-relaxed resize-none outline-none placeholder:text-[var(--color-text-dim)] overflow-hidden"
             placeholder="Original text..."
-            id={`en-text-${englishSub.id}`}
+            id={`en-text-${originalSub.id}`}
             rows={1}
           />
         </div>
 
-        {/* Myanmar (editable) */}
+        {/* Translation (editable) */}
         <div className="flex-1 p-3 rounded-xl bg-[var(--color-surface-2)] border border-[var(--color-border)] focus-within:border-[var(--color-violet)] focus-within:shadow-[0_0_0_2px_rgba(124,58,237,0.12)] transition-all">
           <p className="text-xs font-semibold text-[var(--color-violet-light)] mb-2 uppercase tracking-wide">
-            Myanmar
+            {targetLanguage || 'Translation'}
           </p>
           <textarea
             ref={textareaRef}
-            value={myanmarSub.text}
+            value={translatedSub.text}
             onChange={(e) => updateText(e.target.value)}
-            className="w-full bg-transparent text-sm text-[var(--color-text)] font-myanmar leading-relaxed resize-none outline-none placeholder:text-[var(--color-text-dim)] overflow-hidden"
+            className={`w-full bg-transparent text-sm text-[var(--color-text)] ${targetLanguage?.toLowerCase().includes('myanmar') ? 'font-myanmar' : ''} leading-relaxed resize-none outline-none placeholder:text-[var(--color-text-dim)] overflow-hidden`}
             placeholder="Translation..."
-            id={`mm-text-${myanmarSub.id}`}
+            id={`mm-text-${translatedSub.id}`}
             rows={1}
           />
         </div>

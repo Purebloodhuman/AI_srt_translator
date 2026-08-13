@@ -108,18 +108,19 @@ export default function EditorToolbar({
     setShowPanel(false);
   };
 
-  const downloadMM = () => {
+  const downloadTranslated = () => {
     if (!state.translatedSubtitles.length) return;
     const base = state.fileName.replace(/\.srt$/i, '');
-    downloadSRT(serializeSRT(state.translatedSubtitles), `${base}_myanmar.srt`);
-    toast.success('Myanmar SRT downloaded!');
+    const langSuffix = state.targetLanguage?.toLowerCase().replace(/[^a-z0-9]/g, '_') || 'translated';
+    downloadSRT(serializeSRT(state.translatedSubtitles), `${base}_${langSuffix}.srt`);
+    toast.success(`${state.targetLanguage || 'Translated'} SRT downloaded!`);
   };
 
-  const downloadEN = () => {
+  const downloadOriginal = () => {
     if (!state.originalSubtitles.length) return;
     const base = state.fileName.replace(/\.srt$/i, '');
-    downloadSRT(serializeSRT(state.originalSubtitles), `${base}_english.srt`);
-    toast.success('English SRT downloaded!');
+    downloadSRT(serializeSRT(state.originalSubtitles), `${base}_original.srt`);
+    toast.success('Original SRT downloaded!');
   };
 
   return (
@@ -357,12 +358,12 @@ export default function EditorToolbar({
         <div className="flex-shrink-0 ml-auto" ref={downloadMenuRef}>
           <div className="flex items-center">
             <button
-              id="download-mm-btn"
-              onClick={downloadMM}
+              id="download-translated-btn"
+              onClick={downloadTranslated}
               className="btn-primary flex items-center gap-1.5 rounded-l-xl rounded-r-none px-3 py-1.5 text-xs sm:text-sm border-r border-black/20"
             >
               <Download size={14} />
-              <span className="hidden sm:inline">Download</span> MM
+              <span className="hidden sm:inline">Download</span> {state.targetLanguage ? state.targetLanguage.substring(0, 2).toUpperCase() : 'TR'}
             </button>
             <button
               onClick={() => setShowDownloadMenu(!showDownloadMenu)}
@@ -375,11 +376,11 @@ export default function EditorToolbar({
           {showDownloadMenu && (
             <div className="absolute top-full mt-2 right-2 md:right-4 bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border-light)] z-40 animate-fade-in w-48 overflow-hidden shadow-2xl p-1.5">
               <button
-                onClick={() => { downloadEN(); setShowDownloadMenu(false); }}
+                onClick={() => { downloadOriginal(); setShowDownloadMenu(false); }}
                 className="w-full text-left px-3 py-2 text-sm text-[var(--color-text)] hover:bg-[var(--color-surface-2)] rounded-xl transition-colors flex items-center gap-2"
               >
                 <Download size={13} className="text-[var(--color-text-dim)]" />
-                Original (EN)
+                Original
               </button>
             </div>
           )}

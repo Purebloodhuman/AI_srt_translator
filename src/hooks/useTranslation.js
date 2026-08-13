@@ -66,6 +66,7 @@ export function useTranslation() {
           dispatch({ type: 'SET_TRANSLATION_PROGRESS', payload: progress });
         },
         cancelToken: cancelTokenRef.current,
+        targetLanguage: state.targetLanguage,
       });
 
       if (!cancelTokenRef.current.cancelled) {

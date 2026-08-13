@@ -241,10 +241,11 @@ export default function EditorPage() {
                   }}
                 >
                 <SubtitleRow
-                  englishSub={enById[mmSub.id]}
-                  myanmarSub={mmSub}
+                  originalSub={enById[mmSub.id]}
+                  translatedSub={mmSub}
                   blockNumber={subtitleIndices.get(mmSub.id) || (index + 1)}
                   index={index}
+                  targetLanguage={state.targetLanguage}
                 />
                 </div>
               );

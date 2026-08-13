@@ -18,7 +18,7 @@ describe('SubtitleRow', () => {
   const myanmarSub = { id: 1, startTime: '00:00:01,000', endTime: '00:00:02,000', text: 'Mingalaba' };
 
   it('renders the subtitle block correctly', () => {
-    render(<SubtitleRow englishSub={englishSub} myanmarSub={myanmarSub} blockNumber={1} index={0} />);
+    render(<SubtitleRow originalSub={englishSub} translatedSub={myanmarSub} blockNumber={1} index={0} />);
     
     // We can't rely just on text because textareas use 'value' attribute
     expect(screen.getByDisplayValue('Hello')).toBeInTheDocument();
@@ -27,7 +27,7 @@ describe('SubtitleRow', () => {
   });
 
   it('dispatches UPDATE_TRANSLATED_SUBTITLE when changing myanmar text', () => {
-    render(<SubtitleRow englishSub={englishSub} myanmarSub={myanmarSub} blockNumber={1} index={0} />);
+    render(<SubtitleRow originalSub={englishSub} translatedSub={myanmarSub} blockNumber={1} index={0} />);
     
     const textareas = screen.getAllByRole('textbox');
     // textareas[0] is English, textareas[1] is Myanmar
@@ -40,7 +40,7 @@ describe('SubtitleRow', () => {
   });
 
   it('dispatches UPDATE_ORIGINAL_SUBTITLE when changing english text', () => {
-    render(<SubtitleRow englishSub={englishSub} myanmarSub={myanmarSub} blockNumber={1} index={0} />);
+    render(<SubtitleRow originalSub={englishSub} translatedSub={myanmarSub} blockNumber={1} index={0} />);
     
     const textareas = screen.getAllByRole('textbox');
     fireEvent.change(textareas[0], { target: { value: 'New EN text' } });
@@ -52,7 +52,7 @@ describe('SubtitleRow', () => {
   });
 
   it('dispatches ADD_SUBTITLE_ABOVE when clicking add above button', () => {
-    render(<SubtitleRow englishSub={englishSub} myanmarSub={myanmarSub} blockNumber={1} index={0} />);
+    render(<SubtitleRow originalSub={englishSub} translatedSub={myanmarSub} blockNumber={1} index={0} />);
     
     const addAboveBtn = screen.getByTitle('Add empty subtitle above');
     fireEvent.click(addAboveBtn);
@@ -61,7 +61,7 @@ describe('SubtitleRow', () => {
   });
 
   it('dispatches ADD_SUBTITLE_BELOW when clicking add below button', () => {
-    render(<SubtitleRow englishSub={englishSub} myanmarSub={myanmarSub} blockNumber={1} index={0} />);
+    render(<SubtitleRow originalSub={englishSub} translatedSub={myanmarSub} blockNumber={1} index={0} />);
     
     const addBelowBtn = screen.getByTitle('Add empty subtitle below');
     fireEvent.click(addBelowBtn);
@@ -73,7 +73,7 @@ describe('SubtitleRow', () => {
     // Mock window.confirm
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     
-    render(<SubtitleRow englishSub={englishSub} myanmarSub={myanmarSub} blockNumber={1} index={0} />);
+    render(<SubtitleRow originalSub={englishSub} translatedSub={myanmarSub} blockNumber={1} index={0} />);
     
     const deleteBtn = screen.getByTitle('Delete subtitle');
     fireEvent.click(deleteBtn);

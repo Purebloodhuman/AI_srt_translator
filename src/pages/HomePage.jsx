@@ -10,7 +10,7 @@ import { Sparkles, Languages } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function HomePage() {
-  const { state } = useApp();
+  const { state, dispatch } = useApp();
   const { startTranslation } = useTranslation();
 
   const handleTranslate = () => {
@@ -37,7 +37,7 @@ export default function HomePage() {
             <h1 className="text-base font-bold text-[var(--color-text)] leading-tight">
               SRT Translator
             </h1>
-            <p className="text-xs text-[var(--color-text-muted)]">English → Myanmar</p>
+            <p className="text-xs text-[var(--color-text-muted)]">Original → {state.targetLanguage || 'Target'}</p>
           </div>
           {state.translationStatus === 'done' && (
             <Link
@@ -61,13 +61,48 @@ export default function HomePage() {
             Translate Subtitles
           </h2>
           <p className="text-[var(--color-text-muted)] text-sm leading-relaxed">
-            Upload your English <code className="text-violet-300 bg-violet-500/10 px-1.5 py-0.5 rounded">.srt</code> file and get a natural Myanmar translation in seconds.
+            Upload your <code className="text-violet-300 bg-violet-500/10 px-1.5 py-0.5 rounded">.srt</code> file and get a natural {state.targetLanguage || 'translated'} version in seconds.
           </p>
         </div>
 
         {/* Upload */}
         <div className="animate-fade-in-up stagger-2">
           <DropZone />
+        </div>
+
+        {/* Target Language */}
+        <div className="glass-card rounded-2xl p-5 animate-fade-in-up stagger-3">
+          <div className="mb-2 flex items-center justify-between">
+            <label className="text-sm font-semibold text-[var(--color-text)]">Target Language</label>
+          </div>
+          <div className="relative">
+            <input
+              type="text"
+              list="languages-list"
+              value={state.targetLanguage || ''}
+              onChange={(e) => dispatch({ type: 'SET_TARGET_LANGUAGE', payload: e.target.value })}
+              placeholder="e.g. Spanish, French, Japanese"
+              className="input-base w-full rounded-xl px-4 py-3 text-sm"
+            />
+            <datalist id="languages-list">
+              <option value="Myanmar (Burmese)" />
+              <option value="Spanish" />
+              <option value="French" />
+              <option value="German" />
+              <option value="Italian" />
+              <option value="Japanese" />
+              <option value="Korean" />
+              <option value="Chinese (Simplified)" />
+              <option value="Chinese (Traditional)" />
+              <option value="Hindi" />
+              <option value="Arabic" />
+              <option value="Russian" />
+              <option value="Portuguese" />
+            </datalist>
+          </div>
+          <p className="text-xs text-[var(--color-text-dim)] mt-2">
+            Select from the list or type any custom language.
+          </p>
         </div>
 
         {/* API Key */}
@@ -95,7 +130,7 @@ export default function HomePage() {
           >
             <span className="flex items-center justify-center gap-2">
               <Sparkles size={18} />
-              Translate to Myanmar
+              Translate to {state.targetLanguage || 'Target'}
             </span>
           </button>
           {state.originalSubtitles.length > 0 && (

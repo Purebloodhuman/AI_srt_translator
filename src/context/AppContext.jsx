@@ -8,6 +8,7 @@ const STORAGE_KEY = 'srt_translator_state_v1';
 const defaultState = {
   apiKey: '',
   additionalApiKeys: [],   // extra keys for parallel translation (optional)
+  targetLanguage: 'Myanmar (Burmese)',
   mode: 'quick',
   quickOptions: {
     removeSongSymbols: false,
@@ -68,6 +69,8 @@ function reducer(state, action) {
       return { ...state, apiKey: action.payload };
     case 'SET_ADDITIONAL_API_KEYS':
       return { ...state, additionalApiKeys: action.payload };
+    case 'SET_TARGET_LANGUAGE':
+      return { ...state, targetLanguage: action.payload };
     case 'SET_MODE':
       return { ...state, mode: action.payload };
     case 'SET_QUICK_OPTIONS':

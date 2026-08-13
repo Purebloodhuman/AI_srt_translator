@@ -73,8 +73,8 @@ export default function TranslatePage() {
           <h2 className="text-2xl font-bold text-[var(--color-text)] mb-2">
             Translating...
           </h2>
-          <p className="text-[var(--color-text-muted)] text-sm mb-8">
-            Gemini AI is translating your subtitles to Myanmar
+          <p className="text-[var(--color-text-muted)] text-sm mb-6 animate-pulse">
+            Gemini AI is translating your subtitles to {state.targetLanguage || 'the target language'}
           </p>
 
           {/* Progress bar */}

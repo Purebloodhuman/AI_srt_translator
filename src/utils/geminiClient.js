@@ -89,10 +89,10 @@ function backoffMs(attempt) {
 // ─── Shared config ────────────────────────────────────────────────────────────
 // #2 — System instruction lives separately from the user content.
 // This gives the model cleaner role/rules separation and better guideline adherence.
-const SYSTEM_INSTRUCTION = `You are a professional subtitle translator specializing in Myanmar (Burmese) language.
+const getSystemInstruction = (targetLanguage) => `You are a professional subtitle translator specializing in ${targetLanguage} language.
 
 Rules:
-- Use natural, conversational Myanmar appropriate to the tone and context of the dialogue
+- Use natural, conversational ${targetLanguage} appropriate to the tone and context of the dialogue
 - Use formal register for formal/professional speech; casual register for casual dialogue
 - Preserve character names and proper nouns exactly as given
 - Keep translations concise to fit subtitle timing
@@ -101,7 +101,7 @@ Rules:
 - You MUST return a valid JSON object and nothing else.
 - The JSON object MUST start with { and end with }.
 - Keys are the subtitle numbers as strings (e.g. "1", "2", "3").
-- Values are the Myanmar translation strings.
+- Values are the ${targetLanguage} translation strings.
 - Use double quotes for all keys and values. Escape any double quotes inside values with \\".
 - Do NOT include markdown, code fences, or any text outside the JSON object.
 - You MUST include a translation for EVERY subtitle number provided — do not skip any.`;
@@ -119,7 +119,7 @@ const GENERATION_CONFIG = {
 const encodeNL = (t) => t.replace(/\n/g, '[NL]');
 const decodeNL = (t) => t.replace(/\[NL\]/g, '\n');
 
-function buildPrompt(items, contextLines = []) {
+function buildPrompt(items, contextLines = [], targetLanguage) {
   let prompt = '';
 
   if (contextLines.length > 0) {
@@ -128,7 +128,7 @@ function buildPrompt(items, contextLines = []) {
     prompt += '\n\n';
   }
 
-  prompt += `Translate the values of the following JSON object to Myanmar (Burmese).\n`;
+  prompt += `Translate the values of the following JSON object to ${targetLanguage}.\n`;
   prompt += `Return ONLY a valid JSON object with the EXACT same keys.\n\n`;
   
   const inputJson = {};
@@ -194,14 +194,14 @@ function parseJsonResponse(raw) {
  * items: Array<{ index: number (1-based), text: string }>
  * Returns a map: { "1": "translation", ... }
  */
-async function geminiCall(items, apiKey, modelName, contextLines = []) {
+async function geminiCall(items, apiKey, modelName, contextLines = [], targetLanguage) {
   const ai = getGenAI(apiKey);
 
   const response = await ai.models.generateContent({
     model: modelName,
-    contents: buildPrompt(items, contextLines),
+    contents: buildPrompt(items, contextLines, targetLanguage),
     config: {
-      systemInstruction: SYSTEM_INSTRUCTION,
+      systemInstruction: getSystemInstruction(targetLanguage),
       ...GENERATION_CONFIG,
     },
   });
@@ -230,12 +230,12 @@ async function geminiCall(items, apiKey, modelName, contextLines = []) {
  * @param {RateLimiter} rateLimiter  - shared rate limiter (re-requests use it)
  * @returns {Array<{id, translatedText}>}
  */
-async function callGemini(batch, apiKey, modelName, rateLimiter, contextLines = []) {
+async function callGemini(batch, apiKey, modelName, rateLimiter, contextLines = [], targetLanguage) {
   // Use exact SRT IDs as JSON keys to force strict 1:1 mapping and prevent shifting
   const items = batch.map((s) => ({ id: s.id, text: s.text }));
 
   // Initial call (RPM slot already acquired by translateBatchWithRetry)
-  const json = await geminiCall(items, apiKey, modelName, contextLines);
+  const json = await geminiCall(items, apiKey, modelName, contextLines, targetLanguage);
 
   let translations = [];
 
@@ -285,7 +285,7 @@ async function callGemini(batch, apiKey, modelName, rateLimiter, contextLines = 
     try {
       // Re-request using the original SRT IDs
       const retryItems = missingItems.map((m) => ({ id: m.id, text: m.text }));
-      const retryJson = await geminiCall(retryItems, apiKey, modelName);
+      const retryJson = await geminiCall(retryItems, apiKey, modelName, [], targetLanguage);
 
       retryItems.forEach((m, i) => {
         const val = retryJson[String(m.id)];
@@ -315,6 +315,7 @@ async function translateBatchWithRetry({
   cancelToken,
   onRetry,
   contextLines,
+  targetLanguage,
 }) {
   let lastErr;
 
@@ -327,7 +328,7 @@ async function translateBatchWithRetry({
 
     try {
       // Pass rateLimiter so callGemini can acquire slots for re-requests too
-      return await callGemini(batch, apiKey, modelName, rateLimiter, contextLines);
+      return await callGemini(batch, apiKey, modelName, rateLimiter, contextLines, targetLanguage);
     } catch (err) {
       lastErr = err;
       const status = getStatusCode(err);
@@ -392,6 +393,7 @@ export async function translateSubtitles({
   maxBatchChars = 3000,
   onProgress,
   cancelToken,
+  targetLanguage = 'Myanmar (Burmese)',
 }) {
   // ═══════════════════════════════════════════════════════════════════════════
   // Pass 1: Translation Memory — scan for duplicate short phrases
@@ -499,6 +501,7 @@ export async function translateSubtitles({
           rateLimiter: pool.rateLimiter,
           cancelToken,
           contextLines: batch.contextLines,
+          targetLanguage,
           onRetry: ({ attempt, delayMs, status }) => {
             onProgress?.({
               completed: completedBatches,
