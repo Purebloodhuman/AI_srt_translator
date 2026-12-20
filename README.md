@@ -1,5 +1,6 @@
 # AI SRT Translator
 New Version Link (https://github.com/Purebloodhuman/cuelingo-studio)
+
 A powerful, browser-based web application for translating `.srt` subtitle files into any language using Google's Gemini AI. 
 
 Built with React, Vite, and TailwindCSS, this tool not only automates subtitle translation but also provides a full-featured side-by-side editor to review, sync, and adjust your subtitles.
